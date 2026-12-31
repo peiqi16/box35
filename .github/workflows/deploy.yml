@@ -45,7 +45,12 @@ jobs:
         run: |
           cd ${{ env.SRC_DIR }}/apps/web
           pnpm install
-          pnpm build -- --base=/box35/
+          pnpm build
+
+      - name: Fix base paths
+        run: |
+          cd ${{ env.SRC_DIR }}/apps/web/dist
+          find . -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.webmanifest' \) -exec sed -i 's|"/|"/box35/|g; s|url(/|url(/box35/|g' {} +
 
       - uses: actions/upload-pages-artifact@v3
         with:
