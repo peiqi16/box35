@@ -45,7 +45,7 @@ jobs:
         run: |
           cd ${{ env.SRC_DIR }}/apps/web
           pnpm install
-          pnpm build
+          pnpm build -- --base=/box35/
 
       - uses: actions/upload-pages-artifact@v3
         with:
