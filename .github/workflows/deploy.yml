@@ -1,0 +1,54 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip source
+        run: |
+          unzip -q thehumanbox-0.11.22.zip -d source
+          SRC_DIR=$(dirname "$(find source -name Cargo.toml -print -quit)")
+          echo "SRC_DIR=$SRC_DIR" >> $GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: jetli/wasm-pack-action@v0.4.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Build WASM
+        run: |
+          cd ${{ env.SRC_DIR }}
+          make wasm
+
+      - name: Build web client
+        run: |
+          cd ${{ env.SRC_DIR }}/apps/web
+          pnpm install
+          pnpm build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.SRC_DIR }}/apps/web/dist
+
+      - uses: actions/deploy-pages@v4
