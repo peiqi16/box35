@@ -12,9 +12,7 @@ permissions:
 
 jobs:
   build:
-    # 1. 固定到 ubuntu-22.04，避开 ubuntu-latest (24.04) 导致 wasm-pack 失败的兼容性问题
     runs-on: ubuntu-22.04
-
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +26,6 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
-      # 2. 用官方 action 安装 wasm-pack，比 curl | sh 更稳定，避免安装环节退出码 2[reference:1]
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-pack
@@ -37,39 +34,33 @@ jobs:
         with:
           node-version: 24
 
-      # 3. 固定 pnpm 版本为 9，并显式处理其 packages 字段强制检查
       - uses: pnpm/action-setup@v4
         with:
           version: 9
 
-      - name: Install workspace dependencies
+      - name: Install dependencies
         run: |
           cd ${{ env.SRC_DIR }}
-          # pnpm 9 要求 pnpm-workspace.yaml 必须含非空 packages 字段，否则直接报错退出
-          # 在 CI 中临时补上 "." 即可，无需修改你上传的 zip 包
           if [ -f pnpm-workspace.yaml ] && ! grep -q "packages:" pnpm-workspace.yaml; then
             echo "packages: ['.']" >> pnpm-workspace.yaml
           fi
-          pnpm install --frozen-lockfile
+          pnpm config set enable-pre-post-scripts true
+          make install
 
       - name: Build WASM
         run: |
           cd ${{ env.SRC_DIR }}
-          # 项目官方构建流程需要先 make install 再 make wasm
-          # 上一步已手动完成 pnpm install，这里直接 make wasm 即可
           make wasm
 
-      - name: Build web client with correct base path
+      - name: Build web client with base path
         run: |
           cd ${{ env.SRC_DIR }}/apps/web
-          # 4. 关键修复：强制将 Vite 的 base 设为 /box35/，否则所有资源都会 404
-          # 使用环境变量注入，比修改 vite.config.ts 或命令行 --base 更可靠
-          VITE_BASE_PATH="/box35/" pnpm build
+          sed -i "/export default defineConfig(/a\\  base: '/box35/'," vite.config.ts
+          grep -n "base:" vite.config.ts
+          pnpm build
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ env.SRC_DIR }}/apps/web/dist
 
-      - name: Deploy to GitHub Pages
-        uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v4
