@@ -41,17 +41,15 @@ jobs:
       - name: Fix pnpm workspace files
         run: |
           cd ${{ env.SRC_DIR }}
-          # 修复根目录和 apps/web 下的 pnpm-workspace.yaml（补上 packages 字段）
           for f in pnpm-workspace.yaml apps/web/pnpm-workspace.yaml; do
             if [ -f "$f" ] && ! grep -q "packages:" "$f"; then
               echo "packages: ['.']" >> "$f"
             fi
           done
 
-      - name: Install web dependencies (no frozen lockfile)
+      - name: Install web dependencies
         run: |
           cd ${{ env.SRC_DIR }}/apps/web
-          # 关键修复：绕过 --frozen-lockfile，允许 pnpm 根据当前配置更新锁文件
           pnpm install --no-frozen-lockfile
 
       - name: Build WASM
@@ -62,7 +60,12 @@ jobs:
       - name: Build web client with base path
         run: |
           cd ${{ env.SRC_DIR }}/apps/web
+          # 关键修复：先删除已有的 base 行，避免重复导致 TS1117
+          sed -i "/^[[:space:]]*base[[:space:]]*:/d" vite.config.ts
+          # 然后再插入新的 base 配置
           sed -i "/export default defineConfig(/a\\  base: '/box35/'," vite.config.ts
+          echo "--- vite.config.ts 中的 base 行 ---"
+          grep -n "base" vite.config.ts || true
           pnpm build
 
       - uses: actions/upload-pages-artifact@v3
